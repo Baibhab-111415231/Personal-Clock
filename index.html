@@ -1,0 +1,2398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Clock Dashboard</title>
+
+  <!-- PWA manifest — links to manifest.json in the same folder -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#7c6af7" />
+  <!-- iOS specific — makes it feel native when added to home screen -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Clock Dashboard" />
+
+  <!-- Google Fonts: distinctive pairing -->
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+
+  <style>
+    /* ─────────────────────────────────────────────
+       CSS VARIABLES — one place to change all colours
+       Think of these like "named constants" in JS
+    ───────────────────────────────────────────── */
+    :root {
+      --bg:        #0a0a0f;
+      --surface:   #13131a;
+      --border:    #1e1e2e;
+      --accent:    #7c6af7;
+      --accent2:   #f76a8a;
+      --accent3:   #6af7c8;
+      --text:      #e8e8f0;
+      --muted:     #5a5a7a;
+      --danger:    #f76a6a;
+      --mono:      'DM Mono', monospace;
+      --sans:      'Syne', sans-serif;
+      --radius:    12px;
+      --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ─────────────────────────────────────────────
+       RESET & BASE
+    ───────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Subtle animated background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 48px 48px;
+      opacity: 0.4;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─────────────────────────────────────────────
+       LAYOUT SHELL
+    ───────────────────────────────────────────── */
+    .app {
+      position: relative;
+      z-index: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 24px 20px 100px;
+    }
+
+    /* ─────────────────────────────────────────────
+       NAVIGATION BAR
+    ───────────────────────────────────────────── */
+    .nav {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      background: rgba(19,19,26,0.85);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 8px;
+      backdrop-filter: blur(16px);
+      z-index: 100;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 10px 22px;
+      border-radius: 100px;
+      cursor: pointer;
+      transition: var(--transition);
+      text-transform: uppercase;
+    }
+    .nav-btn:hover  { color: var(--text); }
+    .nav-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 20px rgba(124,106,247,0.4);
+    }
+
+    /* ─────────────────────────────────────────────
+       PAGES — shown/hidden via JS (your SPA pattern)
+    ───────────────────────────────────────────── */
+    .page { display: none; animation: fadeUp 0.35s ease both; }
+    .page.active { display: block; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─────────────────────────────────────────────
+       SHARED CARD COMPONENT
+    ───────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      margin-bottom: 16px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    /* ─────────────────────────────────────────────
+       ① CLOCK PAGE
+    ───────────────────────────────────────────── */
+    .clock-display {
+      text-align: center;
+      padding: 48px 28px;
+    }
+    .clock-time {
+      font-family: var(--mono);
+      font-size: clamp(56px, 14vw, 108px);
+      font-weight: 300;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      color: var(--text);
+      /* Subtle glow */
+      text-shadow: 0 0 60px rgba(124,106,247,0.25);
+      transition: var(--transition);
+    }
+    .clock-seconds {
+      color: var(--accent);
+    }
+    .clock-date {
+      font-family: var(--mono);
+      font-size: 14px;
+      color: var(--muted);
+      margin-top: 16px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .clock-format-toggle {
+      margin-top: 28px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 6px 18px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    /* Custom toggle switch */
+    .toggle-switch {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      cursor: pointer;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      background: var(--border);
+      border-radius: 100px;
+      transition: var(--transition);
+    }
+    .toggle-switch input:checked + .toggle-track { background: var(--accent); }
+    .toggle-thumb {
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 16px; height: 16px;
+      background: #fff;
+      border-radius: 50%;
+      transition: var(--transition);
+    }
+    .toggle-switch input:checked ~ .toggle-thumb { transform: translateX(18px); }
+
+    /* ─────────────────────────────────────────────
+       ② PROGRESS PAGE  — visual progress bars
+    ───────────────────────────────────────────── */
+    .progress-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 520px) { .progress-grid { grid-template-columns: 1fr; } }
+
+    .progress-card { padding: 22px; }
+
+    .progress-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .progress-pct {
+      font-family: var(--mono);
+      font-size: 36px;
+      font-weight: 300;
+      line-height: 1;
+      margin-bottom: 14px;
+    }
+    /* The bar track */
+    .bar-track {
+      height: 6px;
+      background: var(--border);
+      border-radius: 100px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    /* The filled part — width set via JS */
+    .bar-fill {
+      height: 100%;
+      border-radius: 100px;
+      transition: width 1s linear;
+      position: relative;
+    }
+    /* Shimmer animation on bar */
+    .bar-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%);
+      animation: shimmer 2s infinite;
+    }
+    @keyframes shimmer {
+      from { transform: translateX(-100%); }
+      to   { transform: translateX(100%); }
+    }
+
+    .bar-day   { background: linear-gradient(90deg, var(--accent), #a89cf7); }
+    .bar-week  { background: linear-gradient(90deg, var(--accent2), #f7a06a); }
+    .bar-month { background: linear-gradient(90deg, var(--accent3), #6ab4f7); }
+    .bar-year  { background: linear-gradient(90deg, #f7e46a, var(--accent2)); }
+
+    .progress-remain {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .progress-remain span { color: var(--text); }
+
+    /* ─────────────────────────────────────────────
+       ③ ALARMS PAGE
+    ───────────────────────────────────────────── */
+
+    /* ── Add alarm form ── */
+    .alarm-form { display: flex; flex-direction: column; gap: 14px; }
+
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    .field {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .field input, .field select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 14px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 14px;
+      outline: none;
+      transition: var(--transition);
+      width: 100%;
+    }
+    .field input:focus, .field select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(124,106,247,0.15);
+    }
+    /* Remove browser colour-picker arrow on datetime */
+    .field input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.6);
+      cursor: pointer;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 12px 22px;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(124,106,247,0.3);
+    }
+    .btn-primary:hover { filter: brightness(1.15); transform: translateY(-1px); }
+    .btn-danger  { background: var(--danger); color: #fff; }
+    .btn-danger:hover  { filter: brightness(1.15); }
+    .btn-ghost   { background: var(--border); color: var(--muted); }
+    .btn-ghost:hover  { color: var(--text); background: #2a2a3a; }
+    .btn-sm { padding: 7px 14px; font-size: 11px; }
+
+    /* ── Alarms list ── */
+    .alarm-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .alarm-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      transition: var(--transition);
+    }
+    .alarm-item.ringing {
+      border-color: var(--danger);
+      box-shadow: 0 0 24px rgba(247,106,106,0.3);
+      animation: pulse-ring 1s infinite;
+    }
+    .alarm-item.snoozed { border-color: var(--accent2); opacity: 0.75; }
+    .alarm-item.disabled { opacity: 0.4; }
+
+    @keyframes pulse-ring {
+      0%, 100% { box-shadow: 0 0 24px rgba(247,106,106,0.3); }
+      50%       { box-shadow: 0 0 40px rgba(247,106,106,0.6); }
+    }
+
+    /* Circular enable/disable toggle on alarm */
+    .alarm-enable {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: var(--transition);
+    }
+    .alarm-enable.on  { background: var(--accent3); border-color: var(--accent3); }
+
+    .alarm-info { flex: 1; min-width: 0; }
+    .alarm-time-display {
+      font-family: var(--mono);
+      font-size: 22px;
+      font-weight: 400;
+    }
+    .alarm-label-text {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .alarm-countdown {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent);
+      margin-top: 2px;
+    }
+    .alarm-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+    /* ── Pill toggle (one-time / repeat) ── */
+    .pill-toggle {
+      display: flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .pill-opt {
+      flex: 1;
+      text-align: center;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      transition: var(--transition);
+    }
+    .pill-opt.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+
+    /* ── Sound settings card ── */
+    .sound-drop {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 28px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: var(--transition);
+      position: relative;
+    }
+    .sound-drop:hover, .sound-drop.dragover {
+      border-color: var(--accent);
+      background: rgba(124,106,247,0.05);
+    }
+    .sound-drop input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .sound-drop-icon { font-size: 32px; margin-bottom: 8px; }
+    .sound-drop-text { font-size: 13px; color: var(--muted); }
+    .sound-drop-text strong { color: var(--text); }
+
+    .sound-current {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-top: 14px;
+    }
+    .sound-current-icon { font-size: 22px; flex-shrink: 0; }
+    .sound-current-info { flex: 1; min-width: 0; }
+    .sound-current-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sound-current-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .sound-current-actions { display: flex; gap: 6px; }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center;
+      padding: 40px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* ── RINGING overlay ── */
+    .ringing-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(10,10,15,0.92);
+      backdrop-filter: blur(12px);
+      z-index: 200;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      text-align: center;
+    }
+    .ringing-overlay.visible { display: flex; }
+
+    .ringing-icon {
+      font-size: 72px;
+      animation: bell-shake 0.5s infinite alternate;
+    }
+    @keyframes bell-shake {
+      from { transform: rotate(-12deg); }
+      to   { transform: rotate(12deg); }
+    }
+    .ringing-name {
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .ringing-time {
+      font-family: var(--mono);
+      font-size: 18px;
+      color: var(--muted);
+    }
+    .ringing-btns { display: flex; gap: 12px; margin-top: 8px; }
+
+    /* ─────────────────────────────────────────────
+       UTILITY
+    ───────────────────────────────────────────── */
+    .mt-4  { margin-top: 16px; }
+    .divider { height: 1px; background: var(--border); margin: 24px 0; }
+
+    /* Toast notification */
+    .toast {
+      position: fixed;
+      bottom: 100px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 10px 22px;
+      font-size: 13px;
+      color: var(--text);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s ease;
+      z-index: 300;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    /* ─────────────────────────────────────────────
+       TIMER PAGE
+    ───────────────────────────────────────────── */
+    .timer-display-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      padding: 36px 28px;
+    }
+
+    /* ── SVG ring ── */
+    .timer-ring-wrap {
+      position: relative;
+      width: 200px;
+      height: 200px;
+    }
+    .timer-ring {
+      width: 200px;
+      height: 200px;
+      /* Rotate so progress starts from the top (12 o'clock) */
+      transform: rotate(-90deg);
+    }
+    .timer-ring-track {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 8;
+    }
+    .timer-ring-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 8;
+      stroke-linecap: round;
+      /* Circumference of circle with r=88: 2 * π * 88 ≈ 553 */
+      stroke-dasharray: 553;
+      stroke-dashoffset: 0;   /* 0 = full ring visible; 553 = empty */
+      transition: stroke-dashoffset 0.9s linear, stroke 0.4s ease;
+    }
+    /* Turn ring red when under 10 seconds */
+    .timer-ring-progress.urgent { stroke: var(--accent2); }
+
+    /* Time label centred inside the ring */
+    .timer-ring-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 32px;
+      font-weight: 300;
+      letter-spacing: -0.02em;
+    }
+
+    /* ── Number inputs ── */
+    .timer-inputs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .timer-input-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .timer-inputs input[type="number"] {
+      width: 72px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 0;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 300;
+      text-align: center;
+      outline: none;
+      transition: var(--transition);
+      /* Standard property first, vendor-prefixed fallback second */
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+    .timer-inputs input[type="number"]::-webkit-inner-spin-button,
+    .timer-inputs input[type="number"]::-webkit-outer-spin-button { display: none; }
+    .timer-inputs input[type="number"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(124,106,247,0.15);
+    }
+    .timer-inputs input[type="number"]:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .timer-input-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .timer-sep {
+      font-family: var(--mono);
+      font-size: 32px;
+      color: var(--muted);
+      padding-bottom: 18px; /* align with digits, offset for label */
+    }
+
+    /* ── Preset buttons ── */
+    .timer-presets {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .timer-preset-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 6px 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .timer-preset-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .timer-preset-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    /* ── Control buttons row ── */
+    .timer-controls { display: flex; gap: 12px; }
+    .timer-btn { min-width: 120px; }
+
+    /* Pulsing glow on the ring when timer is running */
+    .timer-ring-progress.running {
+      filter: drop-shadow(0 0 6px rgba(124,106,247,0.5));
+    }
+
+    /* ─────────────────────────────────────────────
+       STOPWATCH PAGE
+    ───────────────────────────────────────────── */
+    .stopwatch-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      padding: 40px 28px;
+    }
+
+    /* Main time display */
+    .sw-display {
+      font-family: var(--mono);
+      font-size: clamp(48px, 12vw, 80px);
+      font-weight: 300;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      text-align: center;
+    }
+    /* The centiseconds (.00) in a smaller, accented colour */
+    .sw-cs {
+      font-size: 0.5em;
+      color: var(--accent);
+      vertical-align: baseline;
+    }
+
+    /* Control buttons */
+    .sw-controls { display: flex; gap: 12px; }
+    .sw-btn { min-width: 110px; }
+
+    /* Lap list */
+    .sw-laps {
+      width: 100%;
+      max-height: 260px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    /* Custom scrollbar so it fits the dark theme */
+    .sw-laps::-webkit-scrollbar { width: 4px; }
+    .sw-laps::-webkit-scrollbar-track { background: transparent; }
+    .sw-laps::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .sw-lap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      animation: fadeUp 0.2s ease both;
+    }
+    .sw-lap-num  { color: var(--muted); min-width: 32px; }
+    .sw-lap-time { flex: 1; }
+    /* Highlight fastest lap green, slowest red */
+    .sw-lap.fastest { border-color: var(--accent3); color: var(--accent3); }
+    .sw-lap.slowest { border-color: var(--accent2); color: var(--accent2); }
+    .sw-lap-delta { font-size: 11px; color: var(--muted); }
+
+    /* ── Cue points ── */
+    .sw-cue-form {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+    .sw-cue-form .field { flex: 1; min-width: 60px; }
+    .sw-cue-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .sw-cue-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      transition: var(--transition);
+    }
+    /* Pulse green when this cue just fired */
+    .sw-cue-item.fired {
+      border-color: var(--accent3);
+      background: rgba(106,247,200,0.07);
+    }
+    .sw-cue-time  { flex: 1; }
+    .sw-cue-label { font-size: 12px; color: var(--muted); flex: 2;
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sw-cue-del   { background: none; border: none; color: var(--muted);
+                    cursor: pointer; font-size: 15px; padding: 0 2px;
+                    transition: var(--transition); }
+    .sw-cue-del:hover { color: var(--danger); }
+
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════
+     NAVIGATION BAR  (fixed at bottom, SPA pattern)
+════════════════════════════════════════════════════ -->
+<nav class="nav">
+  <button class="nav-btn active" onclick="showPage('clock')">Clock</button>
+  <button class="nav-btn"        onclick="showPage('progress')">Progress</button>
+  <button class="nav-btn"        onclick="showPage('alarms')">Alarms</button>
+  <button class="nav-btn"        onclick="showPage('timer')">Timer</button>
+  <button class="nav-btn"        onclick="showPage('stopwatch')">Stopwatch</button>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════
+     RINGING OVERLAY  (shown over everything)
+════════════════════════════════════════════════════ -->
+<div class="ringing-overlay" id="ringingOverlay">
+  <div class="ringing-icon">🔔</div>
+  <div class="ringing-name" id="ringingName">Alarm!</div>
+  <div class="ringing-time" id="ringingTime"></div>
+  <div class="ringing-btns">
+    <button class="btn btn-ghost" onclick="snoozeRinging()">Snooze 5 min</button>
+    <button class="btn btn-danger" onclick="stopRinging()">Dismiss</button>
+  </div>
+</div>
+
+<!-- Toast message -->
+<div class="toast" id="toast"></div>
+
+<!-- ═══════════════════════════════════════════════════
+     MAIN APP CONTAINER
+════════════════════════════════════════════════════ -->
+<div class="app">
+
+  <!-- ──────────────────────────────────
+       PAGE 1 · CLOCK
+  ─────────────────────────────────── -->
+  <div class="page active" id="page-clock">
+    <div class="card clock-display">
+      <div class="clock-time" id="clockTime">
+        <span id="clockHM">00:00</span><span class="clock-seconds">:00</span>
+      </div>
+      <div class="clock-date" id="clockDate">Loading…</div>
+      <label class="clock-format-toggle">
+        <span id="fmtLabel12">12h</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="fmt24Toggle" onchange="toggle24h()">
+          <span class="toggle-track"></span>
+          <span class="toggle-thumb"></span>
+        </label>
+        <span id="fmtLabel24">24h</span>
+      </label>
+    </div>
+
+    <!-- Mini next-alarm countdown shown on clock page -->
+    <div class="card" id="nextAlarmCard" style="display:none">
+      <div class="card-title">Next alarm in</div>
+      <div class="clock-time" style="font-size:clamp(32px,8vw,56px)" id="nextAlarmCountdown">—</div>
+      <div class="clock-date" id="nextAlarmLabel"></div>
+    </div>
+  </div>
+
+  <!-- ──────────────────────────────────
+       PAGE 2 · PROGRESS METRICS
+  ─────────────────────────────────── -->
+  <div class="page" id="page-progress">
+    <div class="progress-grid">
+
+      <!-- Day -->
+      <div class="card progress-card">
+        <div class="progress-label">Today</div>
+        <div class="progress-pct" id="pctDay">0%</div>
+        <div class="bar-track"><div class="bar-fill bar-day" id="barDay" style="width:0%"></div></div>
+        <div class="progress-remain" id="remDay">— remaining</div>
+      </div>
+
+      <!-- Week -->
+      <div class="card progress-card">
+        <div class="progress-label">This Week</div>
+        <div class="progress-pct" id="pctWeek">0%</div>
+        <div class="bar-track"><div class="bar-fill bar-week" id="barWeek" style="width:0%"></div></div>
+        <div class="progress-remain" id="remWeek">— remaining</div>
+      </div>
+
+      <!-- Month -->
+      <div class="card progress-card">
+        <div class="progress-label">This Month</div>
+        <div class="progress-pct" id="pctMonth">0%</div>
+        <div class="bar-track"><div class="bar-fill bar-month" id="barMonth" style="width:0%"></div></div>
+        <div class="progress-remain" id="remMonth">— remaining</div>
+      </div>
+
+      <!-- Year -->
+      <div class="card progress-card">
+        <div class="progress-label">This Year</div>
+        <div class="progress-pct" id="pctYear">0%</div>
+        <div class="bar-track"><div class="bar-fill bar-year" id="barYear" style="width:0%"></div></div>
+        <div class="progress-remain" id="remYear">— remaining</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ──────────────────────────────────
+       PAGE 3 · ALARMS
+  ─────────────────────────────────── -->
+  <div class="page" id="page-alarms">
+
+    <!-- Sound settings card -->
+    <div class="card">
+      <div class="card-title">Alarm Sound</div>
+      <div class="sound-drop" id="soundDrop-alarm"
+           ondragover="SoundModule.onDragOver(event,'alarm')"
+           ondragleave="SoundModule.onDragLeave('alarm')"
+           ondrop="SoundModule.onDrop(event,'alarm')">
+        <input type="file" accept="audio/mpeg,audio/mp3,.mp3"
+               onchange="SoundModule.onFileChosen(event,'alarm')" />
+        <div class="sound-drop-icon">🎵</div>
+        <div class="sound-drop-text">
+          <strong>Click to upload</strong> or drag &amp; drop an MP3<br>
+          <span style="font-size:11px">Max 5 MB · MP3 only</span>
+        </div>
+      </div>
+      <div class="sound-current">
+        <div class="sound-current-icon" id="soundIcon-alarm">🔔</div>
+        <div class="sound-current-info">
+          <div class="sound-current-name" id="soundName-alarm">Built-in beep</div>
+          <div class="sound-current-sub"  id="soundSub-alarm">Default synthesised tone</div>
+        </div>
+        <div class="sound-current-actions">
+          <button class="btn btn-ghost btn-sm" id="soundPreviewBtn-alarm"
+                  onclick="SoundModule.preview('alarm')">▶ Preview</button>
+          <button class="btn btn-ghost btn-sm" id="soundRemoveBtn-alarm"
+                  onclick="SoundModule.removeCustom('alarm')" style="display:none">✕ Remove</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add new alarm form -->
+    <div class="card">
+      <div class="card-title">Add Alarm</div>
+      <div class="alarm-form">
+        <div class="form-row">
+          <div class="field">
+            <label>Date &amp; Time</label>
+            <input type="datetime-local" id="alarmInput" />
+          </div>
+          <div class="field">
+            <label>Label (optional)</label>
+            <input type="text" id="alarmLabelInput" placeholder="e.g. Wake up, Meeting…" maxlength="40"/>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label>Snooze duration</label>
+            <select id="alarmSnooze">
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>After it rings</label>
+            <!-- Pill toggle: one-time vs repeat -->
+            <div class="pill-toggle" id="repeatToggle" onclick="toggleRepeat(this)">
+              <div class="pill-opt active" data-val="once">🗑 One-time</div>
+              <div class="pill-opt"        data-val="repeat">🔁 Repeat daily</div>
+            </div>
+            <!-- Hidden input carries the value into addAlarm() -->
+            <input type="hidden" id="alarmRepeat" value="once" />
+          </div>
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary" onclick="addAlarm()">+ Add Alarm</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- List of alarms -->
+    <div class="card">
+      <div class="card-title">Your Alarms</div>
+      <div class="alarm-list" id="alarmList">
+        <div class="empty-state">No alarms yet.<br>Add one above ☝️</div>
+      </div>
+    </div>
+
+  </div><!-- /page-alarms -->
+
+  <!-- ──────────────────────────────────
+       PAGE 4 · TIMER
+  ─────────────────────────────────── -->
+  <div class="page" id="page-timer">
+
+    <!-- Big countdown display -->
+    <div class="card timer-display-card">
+      <!-- Circular progress ring drawn with SVG -->
+      <div class="timer-ring-wrap">
+        <svg class="timer-ring" viewBox="0 0 200 200">
+          <!-- Background track circle -->
+          <circle class="timer-ring-track" cx="100" cy="100" r="88"/>
+          <!-- Foreground progress arc — dashoffset controlled by JS -->
+          <circle class="timer-ring-progress" id="timerRingProgress"
+                  cx="100" cy="100" r="88"/>
+        </svg>
+        <!-- Time shown in the middle of the ring -->
+        <div class="timer-ring-label" id="timerDisplay">00:00:00</div>
+      </div>
+
+      <!-- Input row — shown only when timer is idle/reset -->
+      <div class="timer-inputs" id="timerInputs">
+        <div class="timer-input-wrap">
+          <input type="number" id="timerHours" min="0" max="99" value="0"
+                 placeholder="00" oninput="TimerModule.onInput()"/>
+          <span class="timer-input-label">hr</span>
+        </div>
+        <div class="timer-sep">:</div>
+        <div class="timer-input-wrap">
+          <input type="number" id="timerMins" min="0" max="59" value="0"
+                 placeholder="00" oninput="TimerModule.onInput()"/>
+          <span class="timer-input-label">min</span>
+        </div>
+        <div class="timer-sep">:</div>
+        <div class="timer-input-wrap">
+          <input type="number" id="timerSecs" min="0" max="59" value="0"
+                 placeholder="00" oninput="TimerModule.onInput()"/>
+          <span class="timer-input-label">sec</span>
+        </div>
+      </div>
+
+      <!-- Quick-set preset buttons -->
+      <div class="timer-presets" id="timerPresets">
+        <button class="timer-preset-btn" onclick="TimerModule.preset(1)">1m</button>
+        <button class="timer-preset-btn" onclick="TimerModule.preset(5)">5m</button>
+        <button class="timer-preset-btn" onclick="TimerModule.preset(10)">10m</button>
+        <button class="timer-preset-btn" onclick="TimerModule.preset(15)">15m</button>
+        <button class="timer-preset-btn" onclick="TimerModule.preset(30)">30m</button>
+        <button class="timer-preset-btn" onclick="TimerModule.preset(60)">1h</button>
+      </div>
+
+      <!-- Control buttons -->
+      <div class="timer-controls">
+        <button class="btn btn-ghost timer-btn" id="timerResetBtn"
+                onclick="TimerModule.reset()" style="display:none">↺ Reset</button>
+        <button class="btn btn-primary timer-btn" id="timerStartBtn"
+                onclick="TimerModule.startPause()">▶ Start</button>
+      </div>
+    </div>
+
+    <!-- Timer sound card -->
+    <div class="card">
+      <div class="card-title">Timer Sound</div>
+      <div class="sound-drop" id="soundDrop-timer"
+           ondragover="SoundModule.onDragOver(event,'timer')"
+           ondragleave="SoundModule.onDragLeave('timer')"
+           ondrop="SoundModule.onDrop(event,'timer')">
+        <input type="file" accept="audio/mpeg,audio/mp3,.mp3"
+               onchange="SoundModule.onFileChosen(event,'timer')" />
+        <div class="sound-drop-icon">🎵</div>
+        <div class="sound-drop-text">
+          <strong>Click to upload</strong> or drag &amp; drop an MP3<br>
+          <span style="font-size:11px">Max 5 MB · MP3 only</span>
+        </div>
+      </div>
+      <div class="sound-current">
+        <div class="sound-current-icon" id="soundIcon-timer">🔔</div>
+        <div class="sound-current-info">
+          <div class="sound-current-name" id="soundName-timer">Built-in beep</div>
+          <div class="sound-current-sub"  id="soundSub-timer">Default synthesised tone</div>
+        </div>
+        <div class="sound-current-actions">
+          <button class="btn btn-ghost btn-sm" id="soundPreviewBtn-timer"
+                  onclick="SoundModule.preview('timer')">▶ Preview</button>
+          <button class="btn btn-ghost btn-sm" id="soundRemoveBtn-timer"
+                  onclick="SoundModule.removeCustom('timer')" style="display:none">✕ Remove</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /page-timer -->
+
+  <!-- ──────────────────────────────────
+       PAGE 5 · STOPWATCH
+  ─────────────────────────────────── -->
+  <div class="page" id="page-stopwatch">
+
+    <div class="card stopwatch-card">
+
+      <!-- Main elapsed time display -->
+      <div class="sw-display">
+        <span id="swDisplay">00:00</span><span class="sw-cs" id="swCs">.00</span>
+      </div>
+
+      <!-- Start/Stop and Lap/Reset buttons -->
+      <div class="sw-controls">
+        <!-- Left button: Lap (while running) or Reset (while stopped) -->
+        <button class="btn btn-ghost sw-btn" id="swLapResetBtn"
+                onclick="StopwatchModule.lapOrReset()" disabled>Reset</button>
+        <!-- Right button: Start / Stop toggle -->
+        <button class="btn btn-primary sw-btn" id="swStartStopBtn"
+                onclick="StopwatchModule.startStop()">▶ Start</button>
+      </div>
+
+      <!-- Lap times list — only shown once at least one lap exists -->
+      <div class="sw-laps" id="swLaps" style="display:none"></div>
+
+    </div>
+
+    <!-- Cue points card -->
+    <div class="card">
+      <div class="card-title">Sound Cues</div>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.6">
+        Add times below. When the stopwatch reaches that time, a short beep plays.
+      </p>
+
+      <!-- Add cue form -->
+      <div class="sw-cue-form">
+        <div class="field">
+          <label>Hr</label>
+          <input type="number" id="cueHr" min="0" max="99" value="0" placeholder="00"/>
+        </div>
+        <div class="field">
+          <label>Min</label>
+          <input type="number" id="cueMin" min="0" max="59" value="0" placeholder="00"/>
+        </div>
+        <div class="field">
+          <label>Sec</label>
+          <input type="number" id="cueSec" min="0" max="59" value="0" placeholder="00"/>
+        </div>
+        <div class="field">
+          <label>Ms</label>
+          <input type="number" id="cueMs" min="0" max="999" value="0" placeholder="000"/>
+        </div>
+        <div class="field" style="flex:2">
+          <label>Label (optional)</label>
+          <input type="text" id="cueLabel" placeholder="e.g. Sprint, Rest…" maxlength="30"/>
+        </div>
+        <div class="field">
+          <label>Sound</label>
+          <select id="cueSound" onchange="StopwatchModule.onSoundTypeChange()">
+            <option value="beep">Beep</option>
+            <option value="ding">Ding</option>
+            <option value="low">Low tone</option>
+            <option value="double">Double beep</option>
+            <option value="custom">Custom MP3…</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary btn-sm" onclick="StopwatchModule.addCue()">+ Add</button>
+        </div>
+      </div>
+
+      <!-- Custom sound upload — only visible when "Custom MP3" is selected -->
+      <div id="cueCustomUpload" style="display:none;margin-top:12px">
+        <div class="sound-drop" id="soundDrop-cue"
+             ondragover="SoundModule.onDragOver(event,'cue')"
+             ondragleave="SoundModule.onDragLeave('cue')"
+             ondrop="SoundModule.onDrop(event,'cue')">
+          <input type="file" accept="audio/mpeg,audio/mp3,.mp3"
+                 onchange="SoundModule.onFileChosen(event,'cue')" />
+          <div class="sound-drop-icon">🎵</div>
+          <div class="sound-drop-text">
+            <strong>Click to upload</strong> or drag &amp; drop an MP3 for this cue<br>
+            <span style="font-size:11px">Max 5 MB · MP3 only</span>
+          </div>
+        </div>
+        <div class="sound-current" style="margin-top:10px">
+          <div class="sound-current-icon" id="soundIcon-cue">🔔</div>
+          <div class="sound-current-info">
+            <div class="sound-current-name" id="soundName-cue">No file chosen</div>
+            <div class="sound-current-sub"  id="soundSub-cue">Upload an MP3 above</div>
+          </div>
+          <div class="sound-current-actions">
+            <button class="btn btn-ghost btn-sm" id="soundPreviewBtn-cue"
+                    onclick="SoundModule.preview('cue')">▶ Preview</button>
+            <button class="btn btn-ghost btn-sm" id="soundRemoveBtn-cue"
+                    onclick="SoundModule.removeCustom('cue')" style="display:none">✕ Remove</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cue list -->
+      <div class="sw-cue-list" id="swCueList">
+        <div class="empty-state" style="padding:20px">No cues yet.</div>
+      </div>
+    </div>
+
+  </div><!-- /page-stopwatch -->
+
+</div><!-- /app -->
+
+<!-- ═══════════════════════════════════════════════════
+     JAVASCRIPT — all logic below
+     
+     ARCHITECTURE NOTES FOR LEARNERS:
+     We split the code into clear "modules" using plain
+     objects. Each object handles one responsibility:
+       • ClockModule  → time display
+       • ProgressModule → progress bars
+       • AlarmModule  → alarm storage + checking
+       • SoundModule  → audio
+       • UI           → SPA navigation, toasts
+════════════════════════════════════════════════════ -->
+<script>
+'use strict'; // catch common bugs early
+
+/* ─────────────────────────────────────────────────────
+   MODULE: UI helpers
+   Handles: navigation, toast notifications
+───────────────────────────────────────────────────── */
+const UI = {
+  // Show one page, hide the others
+  showPage(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    const buttons = document.querySelectorAll('.nav-btn');
+    const order   = ['clock', 'progress', 'alarms', 'timer', 'stopwatch'];
+    buttons[order.indexOf(name)].classList.add('active');
+    // Keep the date fresh whenever alarms page is opened
+    if (name === 'alarms') setDefaultAlarmDate();
+  },
+
+  // Show a brief toast message at the bottom of screen
+  // This is a "pop-up notification" pattern
+  showToast(msg, duration = 2500) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), duration);
+  }
+};
+
+/* ─────────────────────────────────────────────────────
+   MODULE: Sound
+   Handles: built-in beep AND custom MP3 upload
+   
+   HOW THE MP3 UPLOAD WORKS:
+   1. User picks a file → FileReader converts it to a
+      base64 string (text representation of binary data)
+   2. We store that string in localStorage so it survives
+      page reloads
+   3. When the alarm fires we create an <audio> element,
+      set its src to the base64 string, and call .play()
+   4. If no custom sound exists we fall back to the
+      Web Audio API synthesised beep
+───────────────────────────────────────────────────── */
+const SoundModule = {
+  // ── Web Audio (built-in beep) state ──
+  ctx: null,
+  intervalId: null,
+  isPlaying: false,
+
+  // ── MP3 state ──
+  customAudio: null,    // <audio> element while sound is playing
+  isPreviewing: false,  // true while user is previewing
+  previewSlot: null,    // which slot is being previewed
+
+  // ─────────────────────────────────────
+  // STARTUP
+  // ─────────────────────────────────────
+  init() {
+    this._refreshUI('alarm');
+    this._refreshUI('timer');
+    this._refreshUI('cue');
+  },
+
+  // ─────────────────────────────────────
+  // FILE UPLOAD HANDLERS
+  // Each handler receives a 'slot' ('alarm' or 'timer')
+  // so the same logic works for both sound pickers.
+  // ─────────────────────────────────────
+  onFileChosen(event, slot) {
+    const file = event.target.files[0];
+    if (file) this._loadFile(file, slot);
+  },
+  onDragOver(event, slot) {
+    event.preventDefault();
+    document.getElementById('soundDrop-' + slot).classList.add('dragover');
+  },
+  onDragLeave(slot) {
+    document.getElementById('soundDrop-' + slot).classList.remove('dragover');
+  },
+  onDrop(event, slot) {
+    event.preventDefault();
+    document.getElementById('soundDrop-' + slot).classList.remove('dragover');
+    const file = event.dataTransfer.files[0];
+    if (file) this._loadFile(file, slot);
+  },
+
+  _loadFile(file, slot) {
+    if (!file.type.includes('audio') && !file.name.endsWith('.mp3')) {
+      UI.showToast('Please upload an MP3 file.'); return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      UI.showToast('File too large — max 5 MB.'); return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      localStorage.setItem('clockdash_sound_data_' + slot, e.target.result);
+      localStorage.setItem('clockdash_sound_name_' + slot, file.name);
+      UI.showToast(`${slot === 'alarm' ? 'Alarm' : 'Timer'} sound set: ${file.name} ✓`);
+      this._refreshUI(slot);
+    };
+    reader.readAsDataURL(file);
+  },
+
+  removeCustom(slot) {
+    this.stop();
+    localStorage.removeItem('clockdash_sound_data_' + slot);
+    localStorage.removeItem('clockdash_sound_name_' + slot);
+    UI.showToast('Reverted to built-in beep');
+    this._refreshUI(slot);
+  },
+
+  // ─────────────────────────────────────
+  // PREVIEW
+  // ─────────────────────────────────────
+  preview(slot) {
+    const btnId = 'soundPreviewBtn-' + slot;
+    if (this.isPreviewing) {
+      this.stop();
+      this.isPreviewing = false;
+      this.previewSlot  = null;
+      document.getElementById(btnId).textContent = '▶ Preview';
+      return;
+    }
+    this.isPreviewing = true;
+    this.previewSlot  = slot;
+    document.getElementById(btnId).textContent = '■ Stop';
+    this.start(slot);
+    setTimeout(() => {
+      if (this.isPreviewing && this.previewSlot === slot) {
+        this.stop();
+        this.isPreviewing = false;
+        this.previewSlot  = null;
+        document.getElementById(btnId).textContent = '▶ Preview';
+      }
+    }, 5000);
+  },
+
+  // ─────────────────────────────────────
+  // PLAY / STOP
+  // slot = 'alarm' | 'timer'  — determines which saved sound to use
+  // ─────────────────────────────────────
+  start(slot) {
+    if (this.isPlaying) return;
+    this.isPlaying = true;
+    const savedSound = localStorage.getItem('clockdash_sound_data_' + slot);
+    if (savedSound) {
+      this.customAudio = new Audio(savedSound);
+      this.customAudio.loop = true;
+      this.customAudio.play().catch(() => this._startBeep());
+    } else {
+      this._startBeep();
+    }
+  },
+
+  stop() {
+    this.isPlaying = false;
+    if (this.customAudio) {
+      this.customAudio.pause();
+      this.customAudio.currentTime = 0;
+      this.customAudio = null;
+    }
+    if (this.intervalId) {
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+    }
+  },
+
+  // ─────────────────────────────────────
+  // CUE SOUNDS — short one-shot tones for stopwatch cues
+  // Each plays once and stops automatically (no loop).
+  // The Web Audio API lets us shape exactly what each sounds like.
+  // ─────────────────────────────────────
+  playCueSound(type) {
+    this._initCtx();
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    // If a custom MP3 was uploaded for cues, play it (once, no loop)
+    if (type === 'custom') {
+      const savedSound = localStorage.getItem('clockdash_sound_data_cue');
+      if (savedSound) {
+        const audio = new Audio(savedSound);
+        audio.loop  = false;
+        audio.play().catch(() => this._playBeep());
+        return;
+      }
+      // No file uploaded yet — fall through to default beep
+    }
+
+    if (type === 'ding') {
+      // High clear bell-like tone — high freq, slow decay
+      const osc  = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1320, now);
+      gain.gain.setValueAtTime(0.6, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+      osc.start(now); osc.stop(now + 1.2);
+
+    } else if (type === 'low') {
+      // Deep low thud
+      const osc  = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(60, now + 0.3);
+      gain.gain.setValueAtTime(0.7, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now); osc.stop(now + 0.3);
+
+    } else if (type === 'double') {
+      // Two quick beeps
+      [0, 0.22].forEach(offset => {
+        const osc  = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now + offset);
+        gain.gain.setValueAtTime(0.5, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+        osc.start(now + offset); osc.stop(now + offset + 0.15);
+      });
+
+    } else {
+      // Default: 'beep' — same as the built-in single beep
+      this._playBeep();
+    }
+  },
+
+  // ─────────────────────────────────────
+  // BUILT-IN BEEP
+  // ─────────────────────────────────────
+  _initCtx() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+
+  _startBeep() {
+    this._initCtx();
+    this._playBeep();
+    this.intervalId = setInterval(() => this._playBeep(), 900);
+  },
+
+  _playBeep() {
+    if (!this.ctx) return;
+    const osc  = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, this.ctx.currentTime);
+    osc.frequency.setValueAtTime(660, this.ctx.currentTime + 0.18);
+    gain.gain.setValueAtTime(0.6, this.ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.45);
+    osc.start(this.ctx.currentTime);
+    osc.stop(this.ctx.currentTime + 0.45);
+  },
+
+  // ─────────────────────────────────────
+  // UI REFRESH — updates one sound card by slot
+  // ─────────────────────────────────────
+  _refreshUI(slot) {
+    const name    = localStorage.getItem('clockdash_sound_name_' + slot);
+    const hasFile = !!localStorage.getItem('clockdash_sound_data_' + slot);
+    const emptyName = slot === 'cue' ? 'No file chosen'       : 'Built-in beep';
+    const emptySub  = slot === 'cue' ? 'Upload an MP3 above'  : 'Default synthesised tone';
+    document.getElementById('soundName-'      + slot).textContent   = hasFile ? name    : emptyName;
+    document.getElementById('soundSub-'       + slot).textContent   = hasFile ? 'Custom MP3 · saved to browser' : emptySub;
+    document.getElementById('soundRemoveBtn-' + slot).style.display = hasFile ? 'inline-flex' : 'none';
+    document.getElementById('soundIcon-'      + slot).textContent   = hasFile ? '🎵' : '🔔';
+  }
+};
+
+/* ─────────────────────────────────────────────────────
+   MODULE: Clock
+   Handles: time display, 12h/24h toggle
+───────────────────────────────────────────────────── */
+const ClockModule = {
+  is24h: false,  // default to 12-hour format
+
+  // Called every second by our main tick
+  update() {
+    const now  = new Date();
+    const hm   = document.getElementById('clockHM');
+    const sec  = document.querySelector('.clock-seconds');
+    const date = document.getElementById('clockDate');
+
+    let hours   = now.getHours();
+    let suffix  = '';
+
+    if (!this.is24h) {
+      suffix = hours >= 12 ? ' PM' : ' AM';
+      hours  = hours % 12 || 12; // convert 0 → 12
+    }
+
+    hm.textContent  = pad(hours) + ':' + pad(now.getMinutes());
+    sec.textContent = ':' + pad(now.getSeconds()) + suffix;
+
+    const days   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    date.textContent = `${days[now.getDay()]} · ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+  },
+
+  toggle24h(checked) {
+    this.is24h = checked;
+  }
+};
+
+/* ─────────────────────────────────────────────────────
+   MODULE: Progress
+   Handles: calculating % of day/week/month/year elapsed
+───────────────────────────────────────────────────── */
+const ProgressModule = {
+  update() {
+    const now   = new Date();
+    const noon  = now.getTime(); // milliseconds since epoch
+
+    // ── DAY ──
+    const startDay = new Date(now); startDay.setHours(0,0,0,0);
+    const endDay   = new Date(now); endDay.setHours(23,59,59,999);
+    this._render('Day', noon, startDay.getTime(), endDay.getTime(), 'day');
+
+    // ── WEEK ── (Sunday = day 0)
+    const startWeek = new Date(now);
+    startWeek.setDate(now.getDate() - now.getDay());
+    startWeek.setHours(0,0,0,0);
+    const endWeek = new Date(startWeek);
+    endWeek.setDate(startWeek.getDate() + 6);
+    endWeek.setHours(23,59,59,999);
+    this._render('Week', noon, startWeek.getTime(), endWeek.getTime(), 'week');
+
+    // ── MONTH ──
+    const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const endMonth   = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+    this._render('Month', noon, startMonth.getTime(), endMonth.getTime(), 'month');
+
+    // ── YEAR ──
+    const startYear = new Date(now.getFullYear(), 0, 1);
+    const endYear   = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
+    this._render('Year', noon, startYear.getTime(), endYear.getTime(), 'year');
+  },
+
+  // Reusable function to update one progress card
+  _render(label, now, start, end, key) {
+    const total   = end - start;
+    const elapsed = now - start;
+    const pct     = Math.min(100, Math.max(0, (elapsed / total) * 100));
+    const remaining = Math.max(0, end - now); // ms left
+
+    document.getElementById('pct'  + capitalise(key)).textContent = pct.toFixed(1) + '%';
+    document.getElementById('bar'  + capitalise(key)).style.width = pct.toFixed(2) + '%';
+    document.getElementById('rem'  + capitalise(key)).innerHTML =
+      '<span>' + formatDuration(remaining) + '</span> remaining';
+  }
+};
+
+/* ─────────────────────────────────────────────────────
+   MODULE: Alarms
+   Handles: adding, removing, persisting, checking alarms
+   
+   KEY CONCEPT — localStorage:
+   localStorage is like a tiny database built into
+   every browser. It stores key→value pairs as strings.
+   Data persists even after closing the tab.
+   We use JSON.stringify/parse to store arrays/objects.
+───────────────────────────────────────────────────── */
+const AlarmModule = {
+  alarms: [],        // our in-memory list of alarm objects
+  ringingId: null,   // id of the currently ringing alarm
+
+  // Run once at startup
+  init() {
+    this.load();
+    this.render();
+  },
+
+  // Load alarms from localStorage into this.alarms
+  load() {
+    const raw = localStorage.getItem('clockdash_alarms');
+    this.alarms = raw ? JSON.parse(raw) : [];
+  },
+
+  // Save this.alarms back to localStorage
+  save() {
+    localStorage.setItem('clockdash_alarms', JSON.stringify(this.alarms));
+  },
+
+  // Add a new alarm object
+  add(datetime, label, snoozeMins, repeat) {
+    const alarm = {
+      id:         Date.now(),
+      timestamp:  new Date(datetime).getTime(),
+      label:      label || 'Alarm',
+      snoozeMins: parseInt(snoozeMins),
+      repeat:     repeat === 'repeat', // true = repeat daily, false = one-time
+      enabled:    true,
+      snoozedUntil: null
+    };
+    this.alarms.push(alarm);
+    this.alarms.sort((a, b) => a.timestamp - b.timestamp); // keep sorted
+    this.save();
+    this.render();
+  },
+
+  // Remove an alarm by id
+  remove(id) {
+    this.alarms = this.alarms.filter(a => a.id !== id);
+    this.save();
+    this.render();
+  },
+
+  // Toggle enabled/disabled
+  toggle(id) {
+    const alarm = this.alarms.find(a => a.id === id);
+    if (alarm) { alarm.enabled = !alarm.enabled; }
+    this.save();
+    this.render();
+  },
+
+  // Snooze: push timestamp forward by snoozeMins
+  snooze(id) {
+    const alarm = this.alarms.find(a => a.id === id);
+    if (alarm) {
+      alarm.snoozedUntil = Date.now() + alarm.snoozeMins * 60 * 1000;
+    }
+    this.save();
+    this.render();
+  },
+
+  // Called every second from the main tick
+  check() {
+    const now = Date.now();
+    this.alarms.forEach(alarm => {
+      if (!alarm.enabled) return;
+      if (this.ringingId === alarm.id) return; // already ringing
+
+      const target = alarm.snoozedUntil ?? alarm.timestamp;
+
+      // Trigger if within a 2-second window so we don't miss it
+      if (now >= target && now < target + 2000) {
+        this.ring(alarm);
+      }
+    });
+  },
+
+  ring(alarm) {
+    this.ringingId = alarm.id;
+    SoundModule.start('alarm');
+
+    // Show overlay
+    const overlay = document.getElementById('ringingOverlay');
+    overlay.classList.add('visible');
+    document.getElementById('ringingName').textContent = alarm.label;
+    document.getElementById('ringingTime').textContent = formatAlarmTime(new Date(alarm.timestamp));
+
+    this.render();
+  },
+
+  stopRinging() {
+    SoundModule.stop();
+    document.getElementById('ringingOverlay').classList.remove('visible');
+
+    const alarm = this.alarms.find(a => a.id === this.ringingId);
+    if (alarm) {
+      if (alarm.repeat) {
+        // Advance timestamp by exactly 24 hours and re-enable
+        // so it fires again at the same time tomorrow
+        alarm.timestamp  += 24 * 60 * 60 * 1000;
+        alarm.snoozedUntil = null;
+        alarm.enabled    = true;
+        UI.showToast(`"${alarm.label}" will repeat tomorrow 🔁`);
+      } else {
+        // One-time: remove it entirely from the list
+        this.alarms = this.alarms.filter(a => a.id !== this.ringingId);
+        UI.showToast(`Alarm dismissed 🗑`);
+      }
+    }
+
+    this.ringingId = null;
+    this.save();
+    this.render();
+  },
+
+  snoozeRinging() {
+    const id = this.ringingId;
+    this.stopRinging();
+    this.ringingId = null;
+    const alarm = this.alarms.find(a => a.id === id);
+    if (alarm) {
+      alarm.enabled     = true;
+      alarm.snoozedUntil = Date.now() + alarm.snoozeMins * 60 * 1000;
+      UI.showToast(`Snoozed for ${alarm.snoozeMins} min ⏰`);
+    }
+    this.save();
+    this.render();
+  },
+
+  // Re-render the alarm list HTML
+  render() {
+    const list = document.getElementById('alarmList');
+
+    if (this.alarms.length === 0) {
+      list.innerHTML = '<div class="empty-state">No alarms yet.<br>Add one above ☝️</div>';
+      this._updateNextAlarmCard();
+      return;
+    }
+
+    list.innerHTML = this.alarms.map(alarm => {
+      const target = alarm.snoozedUntil ?? alarm.timestamp;
+      const msLeft = target - Date.now();
+      const isSnoozed  = !!alarm.snoozedUntil && alarm.enabled;
+      const isRinging  = this.ringingId === alarm.id;
+
+      let statusClass = '';
+      if (isRinging)      statusClass = 'ringing';
+      else if (isSnoozed) statusClass = 'snoozed';
+      else if (!alarm.enabled) statusClass = 'disabled';
+
+      let countdownText = '';
+      if (alarm.enabled && !isRinging && msLeft > 0) {
+        countdownText = `in ${formatDuration(msLeft)}`;
+      } else if (isSnoozed) {
+        countdownText = `snoozed · rings in ${formatDuration(alarm.snoozedUntil - Date.now())}`;
+      }
+
+      return `
+        <div class="alarm-item ${statusClass}" id="alarm-${alarm.id}">
+          <button class="alarm-enable ${alarm.enabled ? 'on' : ''}"
+                  onclick="AlarmModule.toggle(${alarm.id})"
+                  title="${alarm.enabled ? 'Disable' : 'Enable'}"></button>
+          <div class="alarm-info">
+            <div class="alarm-time-display">${formatAlarmTime(new Date(alarm.timestamp))}</div>
+            <div class="alarm-label-text">
+              ${escapeHTML(alarm.label)}
+              <span style="margin-left:6px;font-size:10px;color:${alarm.repeat ? 'var(--accent3)' : 'var(--muted)'}">
+                ${alarm.repeat ? '🔁 daily' : '🗑 one-time'}
+              </span>
+            </div>
+            ${countdownText ? `<div class="alarm-countdown">${countdownText}</div>` : ''}
+          </div>
+          <div class="alarm-actions">
+            ${isRinging ? `
+              <button class="btn btn-ghost btn-sm" onclick="AlarmModule.snoozeRinging()">Snooze</button>
+              <button class="btn btn-danger btn-sm" onclick="AlarmModule.stopRinging()">Stop</button>
+            ` : `
+              <button class="btn btn-ghost btn-sm" onclick="AlarmModule.remove(${alarm.id})">✕</button>
+            `}
+          </div>
+        </div>`;
+    }).join('');
+
+    this._updateNextAlarmCard();
+  },
+
+  // Update the "next alarm in …" card on the clock page
+  _updateNextAlarmCard() {
+    const card = document.getElementById('nextAlarmCard');
+    const now  = Date.now();
+    const upcoming = this.alarms
+      .filter(a => a.enabled && (a.snoozedUntil ?? a.timestamp) > now)
+      .sort((a, b) => (a.snoozedUntil ?? a.timestamp) - (b.snoozedUntil ?? b.timestamp));
+
+    if (upcoming.length === 0) { card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    const next = upcoming[0];
+    const msLeft = (next.snoozedUntil ?? next.timestamp) - now;
+    document.getElementById('nextAlarmCountdown').textContent = formatDuration(msLeft);
+    document.getElementById('nextAlarmLabel').textContent = escapeHTML(next.label);
+  }
+};
+
+/* ─────────────────────────────────────────────────────
+   MODULE: Timer
+   Handles: countdown timer with start / pause / reset
+
+   KEY CONCEPT — "deadline" approach:
+   ─────────────────────────────────
+   A naive timer does: remainingSeconds-- every second.
+   Problem: if the browser tab goes to sleep (phone,
+   background tab), setInterval slows down or pauses,
+   so 60 "ticks" can take 70 real seconds. The timer
+   drifts and becomes inaccurate.
+
+   Better approach — store a DEADLINE:
+     deadline = Date.now() + remainingMs
+   Every tick we compute:
+     remaining = deadline - Date.now()
+   This always gives the true real-world time left,
+   no matter how often or rarely tick() is called.
+
+   STATE MACHINE — the timer is always in one of 3 states:
+     'idle'    → not started yet, inputs visible
+     'running' → counting down
+     'paused'  → counting stopped, can resume
+───────────────────────────────────────────────────── */
+const TimerModule = {
+  // ── State ──────────────────────────────────────────
+  state:        'idle',  // 'idle' | 'running' | 'paused'
+  deadline:     null,    // Date.now() ms when the timer will reach zero
+  remainingMs:  0,       // ms saved when paused, so we can resume correctly
+  totalMs:      0,       // original duration — used to calculate ring %
+
+  // ── Called every second by tick() ──────────────────
+  update() {
+    if (this.state !== 'running') return; // nothing to do if not running
+
+    const remaining = Math.max(0, this.deadline - Date.now());
+    this._render(remaining);
+
+    // Timer finished!
+    if (remaining === 0) {
+      this.state = 'idle';
+      this._updateButtons();
+      this._showInputs(true);
+      SoundModule.start('timer'); // reuse the same alarm sound
+      UI.showToast('⏱ Timer finished!');
+    }
+  },
+
+  // ── User input: typing in the hr/min/sec boxes ─────
+  onInput() {
+    // Clamp each field to its valid range as user types
+    const h = document.getElementById('timerHours');
+    const m = document.getElementById('timerMins');
+    const s = document.getElementById('timerSecs');
+    if (parseInt(h.value) < 0)  h.value = 0;
+    if (parseInt(m.value) > 59) m.value = 59;
+    if (parseInt(m.value) < 0)  m.value = 0;
+    if (parseInt(s.value) > 59) s.value = 59;
+    if (parseInt(s.value) < 0)  s.value = 0;
+    this._renderFromInputs();
+  },
+
+  // ── Preset buttons ───────────────────────────────────
+  preset(minutes) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    document.getElementById('timerHours').value = h;
+    document.getElementById('timerMins').value  = m;
+    document.getElementById('timerSecs').value  = 0;
+    this._renderFromInputs();
+  },
+
+  // ── Start / Pause toggle (one button does both) ─────
+  startPause() {
+    if (this.state === 'idle') {
+      // ── START ──
+      const ms = this._getInputMs();
+      if (ms <= 0) { UI.showToast('Set a time first!'); return; }
+      this.totalMs     = ms;
+      this.deadline    = Date.now() + ms;
+      this.remainingMs = ms;
+      this.state       = 'running';
+      this._showInputs(false);  // hide the input boxes
+      this._updateButtons();
+
+    } else if (this.state === 'running') {
+      // ── PAUSE ──
+      // Save how much time was left at this exact moment
+      this.remainingMs = Math.max(0, this.deadline - Date.now());
+      this.state       = 'paused';
+      this._updateButtons();
+
+    } else if (this.state === 'paused') {
+      // ── RESUME ──
+      // Recalculate deadline from the saved remaining time
+      this.deadline = Date.now() + this.remainingMs;
+      this.state    = 'running';
+      this._updateButtons();
+    }
+  },
+
+  // ── Reset button ─────────────────────────────────────
+  reset() {
+    SoundModule.stop();        // stop sound if it was playing
+    this.state       = 'idle';
+    this.deadline    = null;
+    this.remainingMs = 0;
+    this.totalMs     = 0;
+    this._render(0);           // reset display to 00:00
+    this._showInputs(true);
+    this._updateButtons();
+    // Clear the inputs too
+    document.getElementById('timerHours').value = 0;
+    document.getElementById('timerMins').value  = 0;
+    document.getElementById('timerSecs').value  = 0;
+  },
+
+  // ── PRIVATE HELPERS ──────────────────────────────────
+
+  // Read the hr/min/sec inputs and convert to milliseconds
+  _getInputMs() {
+    const h = parseInt(document.getElementById('timerHours').value) || 0;
+    const m = parseInt(document.getElementById('timerMins').value)  || 0;
+    const s = parseInt(document.getElementById('timerSecs').value)  || 0;
+    return (h * 3600 + m * 60 + s) * 1000;
+  },
+
+  // Update the display from the current input values (while idle)
+  _renderFromInputs() {
+    const ms = this._getInputMs();
+    this._render(ms);
+    this.totalMs = ms; // update total so ring looks right
+  },
+
+  // Master render: updates the HH:MM:SS text AND the SVG ring
+  _render(ms) {
+    // ── Text display ──
+    const totalSec = Math.ceil(ms / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    document.getElementById('timerDisplay').textContent =
+      pad(h) + ':' + pad(m) + ':' + pad(s);
+
+    // ── SVG ring ──
+    // The ring circumference is 2 * π * r = 2 * 3.14159 * 88 ≈ 553
+    const CIRCUMFERENCE = 553;
+    const ring = document.getElementById('timerRingProgress');
+
+    // fraction = 0 (empty) → 1 (full)
+    // dashoffset = CIRCUMFERENCE means no arc visible
+    // dashoffset = 0 means full arc visible
+    const fraction = this.totalMs > 0 ? ms / this.totalMs : 0;
+    ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - fraction);
+
+    // Make ring glow when running
+    ring.classList.toggle('running', this.state === 'running');
+    // Turn red when under 10 seconds
+    ring.classList.toggle('urgent', ms > 0 && ms <= 10000);
+  },
+
+  // Show or hide the number inputs and preset buttons
+  _showInputs(show) {
+    const inputs  = document.getElementById('timerInputs');
+    const presets = document.getElementById('timerPresets');
+    inputs.style.display  = show ? 'flex'  : 'none';
+    presets.style.display = show ? 'flex'  : 'none';
+    // Disable inputs while running to prevent accidents
+    document.getElementById('timerHours').disabled = !show;
+    document.getElementById('timerMins').disabled  = !show;
+    document.getElementById('timerSecs').disabled  = !show;
+    document.querySelectorAll('.timer-preset-btn').forEach(b => b.disabled = !show);
+  },
+
+  // Sync the Start/Pause/Reset button labels to current state
+  _updateButtons() {
+    const startBtn = document.getElementById('timerStartBtn');
+    const resetBtn = document.getElementById('timerResetBtn');
+
+    if (this.state === 'idle') {
+      startBtn.textContent = '▶ Start';
+      resetBtn.style.display = 'none';
+    } else if (this.state === 'running') {
+      startBtn.textContent = '⏸ Pause';
+      resetBtn.style.display = 'inline-flex';
+    } else if (this.state === 'paused') {
+      startBtn.textContent = '▶ Resume';
+      resetBtn.style.display = 'inline-flex';
+    }
+  }
+};
+
+
+/* ─────────────────────────────────────────────────────
+   MODULE: Stopwatch
+   Handles: elapsed time counting, laps, fastest/slowest
+
+   HOW IT WORKS — same "deadline" idea as the timer,
+   but in reverse. Instead of counting DOWN to a target,
+   we count UP from a start point:
+
+     elapsed = Date.now() - startedAt
+
+   When paused we save the elapsed ms so far. When
+   resumed we set a new startedAt that accounts for
+   the already-elapsed time:
+
+     startedAt = Date.now() - elapsedOnPause
+
+   This keeps everything accurate regardless of how
+   often the display updates.
+
+   The display uses its OWN setInterval at 50ms so the
+   centiseconds tick smoothly. The main 1-second tick()
+   does NOT drive the stopwatch display.
+───────────────────────────────────────────────────── */
+const StopwatchModule = {
+  running:     false,
+  startedAt:   0,
+  elapsedMs:   0,
+  laps:        [],
+  intervalId:  null,
+  cues:        [],    // array of { id, ms, label, fired }
+  lastElapsed: 0,     // previous elapsed ms — used to detect when a cue is crossed
+
+  // ── Start / Stop toggle ────────────────────────────
+  startStop() {
+    if (!this.running) {
+      this.startedAt   = Date.now() - this.elapsedMs;
+      this.running     = true;
+      this.lastElapsed = this.elapsedMs; // start checking from where we left off
+      this.intervalId  = setInterval(() => this._render(), 50);
+      this._updateButtons();
+    } else {
+      // ── STOP / PAUSE ──
+      this.elapsedMs = Date.now() - this.startedAt; // save current elapsed
+      this.running   = false;
+      clearInterval(this.intervalId);
+      this.intervalId = null;
+      this._render(); // one final render to freeze on accurate value
+      this._updateButtons();
+    }
+  },
+
+  // ── Lap button (while running) or Reset (while stopped) ──
+  lapOrReset() {
+    if (this.running) {
+      // ── LAP ──
+      const total     = Date.now() - this.startedAt; // startedAt already accounts for elapsedMs
+      const prevTotal = this.laps.reduce((a, b) => a + b, 0);
+      const lapMs     = total - prevTotal;
+      this.laps.push(lapMs);
+      this._renderLaps();
+    } else {
+      // ── RESET ──
+      this.elapsedMs   = 0;
+      this.startedAt   = 0;
+      this.laps        = [];
+      this.lastElapsed = 0;
+      // Re-arm all cues so they fire again next run
+      this.cues.forEach(c => { c.fired = false; });
+      this._render();
+      this._renderLaps();
+      this._renderCues();
+      this._updateButtons();
+    }
+  },
+
+  // ── Render the main time display ──────────────────
+  _render() {
+    const ms = this.running
+      ? Date.now() - this.startedAt
+      : this.elapsedMs;
+
+    const totalSec = Math.floor(ms / 1000);
+    const h  = Math.floor(totalSec / 3600);
+    const m  = Math.floor((totalSec % 3600) / 60);
+    const s  = totalSec % 60;
+    const cs = Math.floor((ms % 1000) / 10);
+
+    // Show hours prefix only once the stopwatch reaches 1 hour
+    const timeStr = h > 0
+      ? pad(h) + ':' + pad(m) + ':' + pad(s)
+      : pad(m) + ':' + pad(s);
+
+    document.getElementById('swDisplay').textContent = timeStr;
+    document.getElementById('swCs').textContent      = '.' + pad(cs);
+
+    // Check if any cue was crossed since the last render
+    if (this.running) {
+      this._checkCues(this.lastElapsed, ms);
+      this.lastElapsed = ms;
+    }
+  },
+
+  // ── Render the lap list ───────────────────────────
+  _renderLaps() {
+    const container = document.getElementById('swLaps');
+    if (this.laps.length === 0) {
+      container.style.display = 'none';
+      container.innerHTML = '';
+      return;
+    }
+    container.style.display = 'flex';
+
+    // Find the fastest and slowest laps for highlighting
+    const minLap = Math.min(...this.laps);
+    const maxLap = Math.max(...this.laps);
+
+    // Build HTML for each lap, newest first (reverse order)
+    container.innerHTML = [...this.laps].reverse().map((lapMs, reversedIdx) => {
+      const idx    = this.laps.length - 1 - reversedIdx; // original index
+      const lapNum = idx + 1;
+
+      // Only highlight fastest/slowest when there are 2+ laps
+      let cls = '';
+      if (this.laps.length > 1) {
+        if (lapMs === minLap) cls = 'fastest';
+        if (lapMs === maxLap) cls = 'slowest';
+      }
+
+      // Delta vs the previous lap (+/- difference)
+      let delta = '';
+      if (idx > 0) {
+        const diff   = lapMs - this.laps[idx - 1];
+        const sign   = diff >= 0 ? '+' : '-';
+        const deltaTime = formatStopwatch(Math.abs(diff));
+        delta = '<span class="sw-lap-delta">' + sign + deltaTime + '</span>';
+      }
+
+      const fastBadge = (cls === 'fastest') ? '<span style="font-size:10px">⚡ best</span>' : '';
+      const slowBadge = (cls === 'slowest') ? '<span style="font-size:10px">🐢 slow</span>' : '';
+
+      return '<div class="sw-lap ' + cls + '">'
+        + '<span class="sw-lap-num">L' + lapNum + '</span>'
+        + '<span class="sw-lap-time">' + formatStopwatch(lapMs) + '</span>'
+        + delta
+        + fastBadge
+        + slowBadge
+        + '</div>';
+    }).join('');
+  },
+
+  // ── Show/hide the custom upload zone when select changes ──
+  onSoundTypeChange() {
+    const val    = document.getElementById('cueSound').value;
+    const upload = document.getElementById('cueCustomUpload');
+    upload.style.display = (val === 'custom') ? 'block' : 'none';
+  },
+
+  // ── Add a new cue ─────────────────────────────────
+  addCue() {
+    const hrVal  = Math.max(0,   parseInt(document.getElementById('cueHr').value)  || 0);
+    const minVal = Math.max(0,   parseInt(document.getElementById('cueMin').value) || 0);
+    const secVal = Math.min(59, Math.max(0, parseInt(document.getElementById('cueSec').value) || 0));
+    const msVal  = Math.min(999, Math.max(0, parseInt(document.getElementById('cueMs').value)  || 0));
+    const label  = document.getElementById('cueLabel').value.trim();
+    const sound  = document.getElementById('cueSound').value;
+
+    const cueMs = hrVal * 3600000 + minVal * 60000 + secVal * 1000 + msVal;
+
+    if (cueMs <= 0) { UI.showToast('Set a time greater than zero.'); return; }
+
+    if (this.cues.find(c => c.ms === cueMs)) {
+      UI.showToast('A cue at that time already exists.'); return;
+    }
+
+    this.cues.push({
+      id:    Date.now(),
+      ms:    cueMs,
+      label: label || formatCueTime(cueMs),
+      sound: sound,   // 'beep' | 'ding' | 'low' | 'double'
+      fired: false
+    });
+
+    this.cues.sort((a, b) => a.ms - b.ms);
+
+    // Clear inputs
+    document.getElementById('cueHr').value    = 0;
+    document.getElementById('cueMin').value   = 0;
+    document.getElementById('cueSec').value   = 0;
+    document.getElementById('cueMs').value    = 0;
+    document.getElementById('cueLabel').value = '';
+
+    this._renderCues();
+    UI.showToast('Cue added ✓');
+  },
+
+  // ── Remove a cue by id ────────────────────────────
+  removeCue(id) {
+    this.cues = this.cues.filter(c => c.id !== id);
+    this._renderCues();
+  },
+
+  // ── Check if elapsed just crossed any cue ─────────
+  _checkCues(prevMs, nowMs) {
+    this.cues.forEach(cue => {
+      if (!cue.fired && cue.ms > prevMs && cue.ms <= nowMs) {
+        cue.fired = true;
+        SoundModule.playCueSound(cue.sound);
+        UI.showToast('Cue: ' + cue.label);
+        this._renderCues();
+      }
+    });
+  },
+
+  // ── Render the cue list ───────────────────────────
+  _renderCues() {
+    const container = document.getElementById('swCueList');
+    if (this.cues.length === 0) {
+      container.innerHTML = '<div class="empty-state" style="padding:20px">No cues yet.</div>';
+      return;
+    }
+    const soundLabels = { beep: '🔔 Beep', ding: '🔔 Ding', low: '🔔 Low', double: '🔔 Double', custom: '🎵 Custom' };
+    container.innerHTML = this.cues.map(cue => {
+      const firedClass = cue.fired ? 'fired' : '';
+      const firedBadge = cue.fired ? '<span style="font-size:10px;color:var(--accent3)">✓ fired</span>' : '';
+      const soundBadge = '<span style="font-size:10px;color:var(--muted);margin-left:6px">' + (soundLabels[cue.sound] || 'Beep') + '</span>';
+      const timeStr    = formatCueTime(cue.ms);
+      return '<div class="sw-cue-item ' + firedClass + '">'
+        + '<span class="sw-cue-time">⏱ ' + timeStr + '</span>'
+        + '<span class="sw-cue-label">' + escapeHTML(cue.label) + soundBadge + '</span>'
+        + firedBadge
+        + '<button class="sw-cue-del" onclick="StopwatchModule.removeCue(' + cue.id + ')" title="Remove">✕</button>'
+        + '</div>';
+    }).join('');
+  },
+
+  // ── Sync button labels and states ─────────────────
+  _updateButtons() {
+    const startStop  = document.getElementById('swStartStopBtn');
+    const lapReset   = document.getElementById('swLapResetBtn');
+
+    if (this.running) {
+      startStop.textContent = '⏹ Stop';
+      lapReset.textContent  = '⊙ Lap';
+      lapReset.disabled     = false;
+    } else if (this.elapsedMs > 0) {
+      // Stopped with time on the clock — show Reset
+      startStop.textContent = '▶ Resume';
+      lapReset.textContent  = '↺ Reset';
+      lapReset.disabled     = false;
+    } else {
+      // Completely reset state
+      startStop.textContent = '▶ Start';
+      lapReset.textContent  = 'Reset';
+      lapReset.disabled     = true;
+    }
+  }
+};
+
+/* ─────────────────────────────────────────────────────
+   UTILITY: format ms as M:SS.cs for lap times
+───────────────────────────────────────────────────── */
+function formatStopwatch(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const m  = Math.floor(totalSec / 60);
+  const s  = totalSec % 60;
+  const cs = Math.floor((ms % 1000) / 10);
+  return pad(m) + ':' + pad(s) + '.' + pad(cs);
+}
+
+// Format a cue time with full precision: HH:MM:SS.mmm
+// Hours only shown when >= 1 hour; ms shown as 3 digits
+function formatCueTime(ms) {
+  const h   = Math.floor(ms / 3600000);
+  const m   = Math.floor((ms % 3600000) / 60000);
+  const s   = Math.floor((ms % 60000)   / 1000);
+  const mil = ms % 1000;
+  const base = pad(m) + ':' + pad(s) + '.' + String(mil).padStart(3, '0');
+  return h > 0 ? pad(h) + ':' + base : base;
+}
+
+/* ─────────────────────────────────────────────────────
+   MAIN TICK — runs every second
+   This is the "heartbeat" of the whole app.
+───────────────────────────────────────────────────── */
+function tick() {
+  ClockModule.update();
+  ProgressModule.update();
+  AlarmModule.check();
+  AlarmModule.render();
+  TimerModule.update();
+}
+
+// Kick off immediately, then every 1000ms
+tick();
+setInterval(tick, 1000);
+
+// Initialise modules from storage
+SoundModule.init();
+AlarmModule.init();
+setDefaultAlarmDate(); // pre-fill the date input on first load
+
+/* ─────────────────────────────────────────────────────
+   GLOBAL FUNCTIONS
+   These are called directly from HTML onclick attributes
+───────────────────────────────────────────────────── */
+
+function showPage(name) { UI.showPage(name); }
+
+function toggle24h() {
+  const checked = document.getElementById('fmt24Toggle').checked;
+  ClockModule.toggle24h(checked);
+}
+
+function addAlarm() {
+  const input  = document.getElementById('alarmInput');
+  const label  = document.getElementById('alarmLabelInput').value.trim();
+  const snooze = document.getElementById('alarmSnooze').value;
+  const repeat = document.getElementById('alarmRepeat').value;
+
+  if (!input.value) {
+    UI.showToast('Please pick a date and time first!');
+    return;
+  }
+
+  const ts = new Date(input.value).getTime();
+  if (ts <= Date.now()) {
+    UI.showToast('That time is in the past — pick a future time!');
+    return;
+  }
+
+  AlarmModule.add(input.value, label || 'Alarm', snooze, repeat);
+
+  // Reset form — but keep today's date pre-filled for convenience
+  setDefaultAlarmDate();
+  document.getElementById('alarmLabelInput').value = '';
+  // Reset pill toggle back to one-time
+  document.querySelectorAll('.pill-opt').forEach(o => o.classList.remove('active'));
+  document.querySelector('.pill-opt[data-val="once"]').classList.add('active');
+  document.getElementById('alarmRepeat').value = 'once';
+
+  UI.showToast('Alarm added ✓');
+  showPage('alarms');
+}
+
+// Pill toggle handler — switches active option and updates hidden input
+function toggleRepeat(container) {
+  const opts = container.querySelectorAll('.pill-opt');
+  const hidden = document.getElementById('alarmRepeat');
+  // Find which one is currently active, switch to the other
+  const current = container.querySelector('.pill-opt.active');
+  opts.forEach(o => o.classList.remove('active'));
+  const next = [...opts].find(o => o !== current);
+  next.classList.add('active');
+  hidden.value = next.dataset.val;
+}
+
+// Pre-fill the datetime input with today's date at the current time + 1 minute
+function setDefaultAlarmDate() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() + 1); // start 1 min ahead so it's always future
+  now.setSeconds(0, 0);
+  // datetime-local expects "YYYY-MM-DDTHH:MM" format
+  const yyyy = now.getFullYear();
+  const mm   = pad(now.getMonth() + 1);
+  const dd   = pad(now.getDate());
+  const hh   = pad(now.getHours());
+  const min  = pad(now.getMinutes());
+  document.getElementById('alarmInput').value = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+function stopRinging()   { AlarmModule.stopRinging(); }
+function snoozeRinging() { AlarmModule.snoozeRinging(); }
+
+/* ─────────────────────────────────────────────────────
+   UTILITY FUNCTIONS
+   Small helper functions used throughout the app
+───────────────────────────────────────────────────── */
+
+// Pad a number to 2 digits: 9 → "09"
+function pad(n) { return String(n).padStart(2, '0'); }
+
+// Capitalise first letter: "day" → "Day"
+function capitalise(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+// Format milliseconds into "Xh Ym Zs"
+function formatDuration(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) return `${h}h ${pad(m)}m ${pad(s)}s`;
+  if (m > 0) return `${m}m ${pad(s)}s`;
+  return `${s}s`;
+}
+
+// Format a Date object for display in alarm list
+function formatAlarmTime(date) {
+  return date.toLocaleString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+}
+
+// Prevent XSS — never insert user text directly as innerHTML without this
+function escapeHTML(str) {
+  return str.replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])
+  );
+}
+
+/* ─────────────────────────────────────────────────────
+   PWA — Service Worker registration
+   Registers sw.js so the app works offline and can be
+   installed. Must be in the same folder as index.html.
+───────────────────────────────────────────────────── */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js')
+    .then(() => console.log('SW registered — app is installable'))
+    .catch(err => console.warn('SW registration failed:', err));
+}
+</script>
+
+</body>
+</html>
